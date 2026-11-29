@@ -1,54 +1,52 @@
 public class UsuarioService
 {
-    private List<Usuario> usuarios = new List<Usuario>();
-    private int siguienteId = 1;
+    private readonly IUsuarioRepository _repositorio;
+
+    public UsuarioService(IUsuarioRepository repositorio)
+    {
+        _repositorio = repositorio;
+    }
 
     // Operaciones básicas
     public bool AgregarUsuario(Usuario usuario)
     {
-        if (BuscarPorDocumento(usuario.Documento) != null) return false; // documento repetido
-        usuario.Id = siguienteId++;
-        usuarios.Add(usuario);
+        if (_repositorio.ObtenerPorDocumento(usuario.Documento) != null) return false; // documento repetido
+        _repositorio.Crear(usuario);
         return true;
     }
 
+    public bool ActualizarUsuario(Usuario usuario) => _repositorio.Actualizar(usuario);
+
     public bool EliminarUsuario(string documento)
     {
-        var usuario = BuscarPorDocumento(documento);
-        return usuario != null && usuarios.Remove(usuario);
+        var usuario = _repositorio.ObtenerPorDocumento(documento);
+        return usuario != null && _repositorio.Eliminar(usuario.Id);
     }
 
     // Eliminación lógica
     public bool CambiarEstado(string documento, bool activo)
     {
-        var usuario = BuscarPorDocumento(documento);
+        var usuario = _repositorio.ObtenerPorDocumento(documento);
         if (usuario == null) return false;
         usuario.Activo = activo;
-        return true;
+        return _repositorio.Actualizar(usuario);
     }
 
-    public List<Usuario> ObtenerTodos() => usuarios.ToList();
+    public List<Usuario> ObtenerTodos() => _repositorio.ObtenerTodos().ToList();
 
     // Búsquedas
-    public Usuario? BuscarPorDocumento(string documento) =>
-        usuarios.FirstOrDefault(u => u.Documento == documento);
+    public Usuario? BuscarPorDocumento(string documento) => _repositorio.ObtenerPorDocumento(documento);
 
-    public Usuario? BuscarPorId(int id) => usuarios.FirstOrDefault(u => u.Id == id);
+    public Usuario? BuscarPorId(int id) => _repositorio.ObtenerPorId(id);
 
     public List<Usuario> BuscarPorNombre(string nombre) =>
-        usuarios.Where(u => u.NombreCompleto.Contains(nombre, StringComparison.OrdinalIgnoreCase)).ToList();
+        _repositorio.ObtenerTodos().Where(u => u.NombreCompleto.Contains(nombre, StringComparison.OrdinalIgnoreCase)).ToList();
 
     // Ordenación
-    public List<Usuario> OrdenarPorNombre() => usuarios.OrderBy(u => u.NombreCompleto).ToList();
+    public List<Usuario> OrdenarPorNombre() => _repositorio.ObtenerTodos().OrderBy(u => u.NombreCompleto).ToList();
 
     // KPIs
-    public int TotalUsuarios() => usuarios.Count;
-    public int UsuariosActivos() => usuarios.Count(u => u.Activo);
-    public int UsuariosInactivos() => usuarios.Count(u => !u.Activo);
-
-    public void Reiniciar()
-    {
-        usuarios.Clear();
-        siguienteId = 1;
-    }
+    public int TotalUsuarios() => _repositorio.Contar();
+    public int UsuariosActivos() => _repositorio.ContarActivos();
+    public int UsuariosInactivos() => _repositorio.ContarInactivos();
 }

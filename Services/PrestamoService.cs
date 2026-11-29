@@ -1,8 +1,12 @@
 public class PrestamoService
 {
-    private List<Prestamo> prestamos = new List<Prestamo>();
-    private int siguienteId = 1;
     private const int MaxPrestamosAbiertos = 3;
+    private readonly IPrestamoRepository _repositorio;
+
+    public PrestamoService(IPrestamoRepository repositorio)
+    {
+        _repositorio = repositorio;
+    }
 
     // Devuelve el motivo del rechazo, o null si el préstamo es válido
     public string? ValidarPrestamo(Libro? libro, Usuario? usuario)
@@ -11,7 +15,7 @@ public class PrestamoService
         if (!usuario.Activo) return "El usuario está inactivo.";
         if (libro == null) return "El libro no existe.";
         if (!libro.Disponible) return "El libro no está disponible.";
-        if (ObtenerPorUsuario(usuario.Documento).Count(p => p.Estado != EstadoPrestamo.Devuelto) >= MaxPrestamosAbiertos)
+        if (_repositorio.ContarAbiertosPorUsuario(usuario.Id) >= MaxPrestamosAbiertos)
             return $"El usuario ya tiene {MaxPrestamosAbiertos} préstamos abiertos.";
         return null;
     }
@@ -20,10 +24,10 @@ public class PrestamoService
     {
         if (ValidarPrestamo(libro, usuario) != null) return null;
 
-        var prestamo = new Prestamo(siguienteId++, libro, usuario, fechaPrestamo ?? DateTime.Now, dias);
+        var prestamo = new Prestamo(0, libro, usuario, fechaPrestamo ?? DateTime.Now, dias);
+        _repositorio.Crear(prestamo);
         libro.Disponible = false;
         prestamo.ActualizarEstado();
-        prestamos.Add(prestamo);
         return prestamo;
     }
 
@@ -32,10 +36,9 @@ public class PrestamoService
         var prestamo = BuscarPorId(id);
         if (prestamo == null || prestamo.Estado == EstadoPrestamo.Devuelto) return false;
 
-        prestamo.FechaDevolucion = fechaDevolucion ?? DateTime.Now;
-        prestamo.Libro.Disponible = true;
-        prestamo.ActualizarEstado();
-        return true;
+        var devuelto = _repositorio.Devolver(id, fechaDevolucion ?? DateTime.Now);
+        if (devuelto) prestamo.Libro.Disponible = true;
+        return devuelto;
     }
 
     // Solo se puede eliminar un préstamo cerrado
@@ -43,48 +46,44 @@ public class PrestamoService
     {
         var prestamo = BuscarPorId(id);
         if (prestamo == null || prestamo.Estado != EstadoPrestamo.Devuelto) return false;
-        return prestamos.Remove(prestamo);
+        return _repositorio.Eliminar(id);
     }
 
     public List<Prestamo> ObtenerTodos()
     {
-        ActualizarEstados();
-        return prestamos.ToList();
+        _repositorio.MarcarVencidos();
+        return _repositorio.ObtenerTodos().ToList();
     }
 
     // Abiertos = activos + vencidos (todo lo que no se ha devuelto)
-    public List<Prestamo> ObtenerAbiertos()
-    {
-        ActualizarEstados();
-        return prestamos.Where(p => p.Estado != EstadoPrestamo.Devuelto).ToList();
-    }
+    public List<Prestamo> ObtenerAbiertos() =>
+        ObtenerTodos().Where(p => p.Estado != EstadoPrestamo.Devuelto).ToList();
 
     public List<Prestamo> ObtenerCerrados() => BuscarPorEstado(EstadoPrestamo.Devuelto);
 
     // Búsquedas
     public Prestamo? BuscarPorId(int id)
     {
-        var prestamo = prestamos.FirstOrDefault(p => p.Id == id);
-        prestamo?.ActualizarEstado();
-        return prestamo;
+        _repositorio.MarcarVencidos();
+        return _repositorio.ObtenerPorId(id);
     }
 
     public List<Prestamo> BuscarPorEstado(EstadoPrestamo estado)
     {
-        ActualizarEstados();
-        return prestamos.Where(p => p.Estado == estado).ToList();
+        _repositorio.MarcarVencidos();
+        return _repositorio.ObtenerTodos().Where(p => p.Estado == estado).ToList();
     }
 
     public List<Prestamo> ObtenerPorUsuario(string documento)
     {
-        ActualizarEstados();
-        return prestamos.Where(p => p.Usuario.Documento == documento).ToList();
+        _repositorio.MarcarVencidos();
+        return _repositorio.ObtenerTodos().Where(p => p.Usuario.Documento == documento).ToList();
     }
 
     public List<Prestamo> ObtenerPorLibro(string isbn)
     {
-        ActualizarEstados();
-        return prestamos.Where(p => p.Libro.Isbn == isbn).ToList();
+        _repositorio.MarcarVencidos();
+        return _repositorio.ObtenerTodos().Where(p => p.Libro.Isbn == isbn).ToList();
     }
 
     public bool TienePrestamosAbiertos(Usuario usuario) =>
@@ -93,30 +92,30 @@ public class PrestamoService
     // Ordenación
     public List<Prestamo> OrdenarPorFechaLimite()
     {
-        ActualizarEstados();
-        return prestamos.OrderBy(p => p.FechaLimite).ToList();
+        _repositorio.MarcarVencidos();
+        return _repositorio.ObtenerTodos().OrderBy(p => p.FechaLimite).ToList();
     }
 
     // KPIs
-    public int TotalPrestamos() => prestamos.Count;
-    public int PrestamosActivos() => BuscarPorEstado(EstadoPrestamo.Activo).Count;
-    public int PrestamosVencidos() => BuscarPorEstado(EstadoPrestamo.Vencido).Count;
-    public int PrestamosDevueltos() => BuscarPorEstado(EstadoPrestamo.Devuelto).Count;
+    public int TotalPrestamos() => _repositorio.Contar();
 
-    public double PromedioDiasPrestamo()
+    public int PrestamosActivos()
     {
-        var devueltos = prestamos.Where(p => p.FechaDevolucion.HasValue).ToList();
-        return devueltos.Count == 0 ? 0 : devueltos.Average(p => (p.FechaDevolucion!.Value - p.FechaPrestamo).TotalDays);
+        _repositorio.MarcarVencidos();
+        return _repositorio.ContarPorEstado(EstadoPrestamo.Activo);
     }
 
-    public void Reiniciar()
+    public int PrestamosVencidos()
     {
-        prestamos.Clear();
-        siguienteId = 1;
+        _repositorio.MarcarVencidos();
+        return _repositorio.ContarPorEstado(EstadoPrestamo.Vencido);
     }
 
-    private void ActualizarEstados()
+    public int PrestamosDevueltos()
     {
-        foreach (var p in prestamos) p.ActualizarEstado();
+        _repositorio.MarcarVencidos();
+        return _repositorio.ContarPorEstado(EstadoPrestamo.Devuelto);
     }
+
+    public double PromedioDiasPrestamo() => _repositorio.PromedioDiasPrestamo();
 }

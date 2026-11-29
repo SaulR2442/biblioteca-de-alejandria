@@ -1,52 +1,51 @@
 public class LibroService
 {
-    private List<Libro> libros = new List<Libro>();
-    private int siguienteId = 1;
+    private readonly ILibroRepository _repositorio;
+
+    public LibroService(ILibroRepository repositorio)
+    {
+        _repositorio = repositorio;
+    }
 
     // Operaciones básicas
     public bool AgregarLibro(Libro libro)
     {
-        if (BuscarPorIsbn(libro.Isbn) != null) return false; // ISBN repetido
-        libro.Id = siguienteId++;
-        libros.Add(libro);
+        if (_repositorio.ObtenerPorIsbn(libro.Isbn) != null) return false; // ISBN repetido
+        _repositorio.Crear(libro);
         return true;
     }
 
+    public bool ActualizarLibro(Libro libro) => _repositorio.Actualizar(libro);
+
     public bool EliminarLibro(string isbn)
     {
-        var libro = BuscarPorIsbn(isbn);
-        return libro != null && libros.Remove(libro);
+        var libro = _repositorio.ObtenerPorIsbn(isbn);
+        return libro != null && _repositorio.Eliminar(libro.Id);
     }
 
-    public List<Libro> ObtenerTodos() => libros.ToList();
-    public List<Libro> ObtenerDisponibles() => libros.Where(l => l.Disponible).ToList();
-    public List<Libro> ObtenerPrestados() => libros.Where(l => !l.Disponible).ToList();
+    public List<Libro> ObtenerTodos() => _repositorio.ObtenerTodos().ToList();
+    public List<Libro> ObtenerDisponibles() => _repositorio.ObtenerTodos().Where(l => l.Disponible).ToList();
+    public List<Libro> ObtenerPrestados() => _repositorio.ObtenerTodos().Where(l => !l.Disponible).ToList();
 
     // Búsquedas
-    public Libro? BuscarPorIsbn(string isbn) => libros.FirstOrDefault(l => l.Isbn == isbn);
-    public Libro? BuscarPorId(int id) => libros.FirstOrDefault(l => l.Id == id);
+    public Libro? BuscarPorIsbn(string isbn) => _repositorio.ObtenerPorIsbn(isbn);
+    public Libro? BuscarPorId(int id) => _repositorio.ObtenerPorId(id);
 
     public List<Libro> BuscarPorTitulo(string titulo) =>
-        libros.Where(l => l.NombreLibro.Contains(titulo, StringComparison.OrdinalIgnoreCase)).ToList();
+        _repositorio.ObtenerTodos().Where(l => l.NombreLibro.Contains(titulo, StringComparison.OrdinalIgnoreCase)).ToList();
 
     public List<Libro> BuscarPorAutor(string autor) =>
-        libros.Where(l => l.NombreAutor.Contains(autor, StringComparison.OrdinalIgnoreCase)).ToList();
+        _repositorio.ObtenerTodos().Where(l => l.NombreAutor.Contains(autor, StringComparison.OrdinalIgnoreCase)).ToList();
 
     public List<Libro> BuscarPorCategoria(string categoria) =>
-        libros.Where(l => l.Categoria.Contains(categoria, StringComparison.OrdinalIgnoreCase)).ToList();
+        _repositorio.ObtenerTodos().Where(l => l.Categoria.Contains(categoria, StringComparison.OrdinalIgnoreCase)).ToList();
 
     // Ordenación
-    public List<Libro> OrdenarPorTitulo() => libros.OrderBy(l => l.NombreLibro).ToList();
-    public List<Libro> OrdenarPorAnio() => libros.OrderBy(l => l.Anio).ToList();
+    public List<Libro> OrdenarPorTitulo() => _repositorio.ObtenerTodos().OrderBy(l => l.NombreLibro).ToList();
+    public List<Libro> OrdenarPorAnio() => _repositorio.ObtenerTodos().OrderBy(l => l.Anio).ToList();
 
     // KPIs
-    public int TotalLibros() => libros.Count;
-    public int LibrosDisponibles() => libros.Count(l => l.Disponible);
-    public int LibrosPrestados() => libros.Count(l => !l.Disponible);
-
-    public void Reiniciar()
-    {
-        libros.Clear();
-        siguienteId = 1;
-    }
+    public int TotalLibros() => _repositorio.Contar();
+    public int LibrosDisponibles() => _repositorio.ContarDisponibles();
+    public int LibrosPrestados() => _repositorio.ContarPrestados();
 }

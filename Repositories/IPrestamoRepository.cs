@@ -7,6 +7,7 @@ public interface IPrestamoRepository
     bool Eliminar(long id);
     bool Devolver(long id, DateTime fechaDevolucion);
     int MarcarVencidos();
+    int Contar();
     int ContarPorEstado(EstadoPrestamo estado);
     int ContarAbiertosPorUsuario(long usuarioId);
     double PromedioDiasPrestamo();
