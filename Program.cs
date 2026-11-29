@@ -1,6 +1,13 @@
-LibroService libroService = new LibroService();
-UsuarioService usuarioService = new UsuarioService();
-PrestamoService prestamoService = new PrestamoService();
+var database = new Database();
+database.Initialize();
+
+var libroRepository = new LibroRepository(database);
+var usuarioRepository = new UsuarioRepository(database);
+var prestamoRepository = new PrestamoRepository(database);
+
+var libroService = new LibroService(libroRepository);
+var usuarioService = new UsuarioService(usuarioRepository);
+var prestamoService = new PrestamoService(prestamoRepository);
 
 ﻿/*
 En la rama feature/main-menu-navigation, se creo el menu de navegacion basico
@@ -362,7 +369,10 @@ void EditBookTitle()
     Console.WriteLine("Ingrese el nuevo nombre del libro ->");
     string nuevo = Console.ReadLine() ?? "";
     libro.NombreLibro = nuevo;
-    Console.WriteLine("Nombre actualizado correctamente.");
+    if (libroService.ActualizarLibro(libro))
+        Console.WriteLine("Nombre actualizado correctamente.");
+    else
+        Console.WriteLine("No se pudo actualizar el libro.");
 }
 
 void EditBookAuthor()
@@ -380,7 +390,10 @@ void EditBookAuthor()
     Console.WriteLine($"Autor actual: {libro.NombreAutor}");
     Console.WriteLine("Ingrese el nuevo nombre del autor ->");
     libro.NombreAutor = Console.ReadLine() ?? "";
-    Console.WriteLine("Autor actualizado correctamente.");
+    if (libroService.ActualizarLibro(libro))
+        Console.WriteLine("Autor actualizado correctamente.");
+    else
+        Console.WriteLine("No se pudo actualizar el libro.");
 }
 
 void EditBookYearCategory()
@@ -399,7 +412,10 @@ void EditBookYearCategory()
     libro.Categoria = Console.ReadLine() ?? "";
     Console.WriteLine($"Año actual: {libro.Anio}. Ingrese nuevo año ->");
     if (int.TryParse(Console.ReadLine(), out int anio)) libro.Anio = anio;
-    Console.WriteLine("Categoria y año actualizados correctamente.");
+    if (libroService.ActualizarLibro(libro))
+        Console.WriteLine("Categoria y año actualizados correctamente.");
+    else
+        Console.WriteLine("No se pudo actualizar el libro.");
 }
 
 void DeleteBook()
@@ -631,7 +647,10 @@ void EditUserName()
     usuario.Nombre = Console.ReadLine() ?? "";
     Console.WriteLine($"Apellido actual: {usuario.Apellido}. Nuevo apellido ->");
     usuario.Apellido = Console.ReadLine() ?? "";
-    Console.WriteLine("Nombre actualizado correctamente.");
+    if (usuarioService.ActualizarUsuario(usuario))
+        Console.WriteLine("Nombre actualizado correctamente.");
+    else
+        Console.WriteLine("No se pudo actualizar el usuario.");
 }
 
 void EditUserContact()
@@ -648,7 +667,10 @@ void EditUserContact()
 
     Console.WriteLine($"Telefono actual: {usuario.Telefono}. Nuevo telefono ->");
     usuario.Telefono = Console.ReadLine() ?? "";
-    Console.WriteLine("Telefono actualizado correctamente.");
+    if (usuarioService.ActualizarUsuario(usuario))
+        Console.WriteLine("Telefono actualizado correctamente.");
+    else
+        Console.WriteLine("No se pudo actualizar el usuario.");
 }
 
 void ToggleUserActiveStatus()
@@ -1279,12 +1301,16 @@ void SaveData()
     === Opcion de Guardar datos elegida correctamente   ===
     ========================================================
     ");
-    Console.WriteLine("(Simulado) Los datos están en memoria durante la ejecución.");
+    Console.WriteLine("Los datos se guardan automáticamente en SQLite.");
+    Console.WriteLine($"Base de datos: {database.RutaBaseDatos}");
+    Console.WriteLine($"Libros: {libroService.TotalLibros()} | Usuarios: {usuarioService.TotalUsuarios()} | Préstamos: {prestamoService.TotalPrestamos()}");
 }
 
 void LoadData()
 {
-    Console.WriteLine("Cargar datos (simulado): los datos de prueba ya están en memoria.");
+    Console.WriteLine("Los datos se leen directamente de SQLite.");
+    Console.WriteLine($"Base de datos: {database.RutaBaseDatos}");
+    Console.WriteLine($"Libros: {libroService.TotalLibros()} | Usuarios: {usuarioService.TotalUsuarios()} | Préstamos: {prestamoService.TotalPrestamos()}");
 }
 
 bool ConfirmResetData()
@@ -1328,9 +1354,7 @@ void ResetData()
         return;
     }
 
-    libroService.Reiniciar();
-    usuarioService.Reiniciar();
-    prestamoService.Reiniciar();
+    database.Reiniciar();
 
     Console.WriteLine("Datos reiniciados correctamente.");
 }
@@ -1349,9 +1373,10 @@ void ConfirmExitAndSave()
 
     Console.WriteLine(@"
     =========================================
-    == Desea guardar antes de salir? (S/N) ==
+    == Los datos ya están guardados en SQLite ==
     =========================================
-    Ingrese S para guardar o N para salir sin guardar -> 
+    Base de datos: " + database.RutaBaseDatos + @"
+    ¿Desea salir? (S/N) 
     ");
 
     while (!char.TryParse(Console.ReadLine(), out respuestaGuardar) ||
@@ -1365,24 +1390,15 @@ void ConfirmExitAndSave()
     {
         Console.WriteLine(@"
     ========================================
-    == Guardando datos antes de salir...  ==
+    === Gracias por usar la Biblioteca   ===
     ========================================
     ");
     }
     else
     {
-        Console.WriteLine(@"
-    ========================================
-    == Saliendo sin guardar los datos...  ==
-    ========================================
-    ");
+        Console.WriteLine("Operación cancelada. Volviendo al menú...");
+        ShowMainMenu();
     }
-
-    Console.WriteLine(@"
-    ========================================
-    === Gracias por usar la Biblioteca   ===
-    ========================================
-    ");
 }
 
 
@@ -1390,6 +1406,11 @@ void ConfirmExitAndSave()
 
 void SeedData()
 {
+    if (libroService.TotalLibros() > 0 || usuarioService.TotalUsuarios() > 0 || prestamoService.TotalPrestamos() > 0)
+    {
+        return; // Ya hay datos en la BD
+    }
+
     libroService.AgregarLibro(new Libro("ISBN-001", "Gabriel García Márquez", "Cien años de soledad", "Realismo mágico", 1967));
     libroService.AgregarLibro(new Libro("ISBN-002", "Antoine de Saint-Exupéry", "El Principito", "Fábula", 1943));
     libroService.AgregarLibro(new Libro("ISBN-003", "Miguel de Cervantes", "Don Quijote", "Novela", 1605));

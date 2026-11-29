@@ -198,6 +198,14 @@ public class PrestamoRepository : IPrestamoRepository
         return command.ExecuteNonQuery();
     }
 
+    public int Contar()
+    {
+        using var connection = _database.GetConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM prestamos;";
+        return Convert.ToInt32(command.ExecuteScalar());
+    }
+
     public int ContarPorEstado(EstadoPrestamo estado)
     {
         using var connection = _database.GetConnection();
