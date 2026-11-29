@@ -15,24 +15,52 @@ public class PrestamoRepository : IPrestamoRepository
     public long Crear(Prestamo prestamo)
     {
         using var connection = _database.GetConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO prestamos
-                (libro_id, usuario_id, fecha_prestamo, fecha_limite, fecha_devolucion, estado)
-            VALUES
-                ($libroId, $usuarioId, $fechaPrestamo, $fechaLimite, $fechaDevolucion, $estado)
-            RETURNING id;
-            """;
-        command.Parameters.AddWithValue("$libroId", prestamo.Libro.Id);
-        command.Parameters.AddWithValue("$usuarioId", prestamo.Usuario.Id);
-        command.Parameters.AddWithValue("$fechaPrestamo", prestamo.FechaPrestamo.ToString(FormatoFecha, CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$fechaLimite", prestamo.FechaLimite.ToString(FormatoFecha, CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$fechaDevolucion", (object?)prestamo.FechaDevolucion?.ToString(FormatoFecha, CultureInfo.InvariantCulture) ?? DBNull.Value);
-        command.Parameters.AddWithValue("$estado", prestamo.Estado.ToString());
+        using var transaction = connection.BeginTransaction();
 
-        var id = (long)command.ExecuteScalar()!;
-        prestamo.Id = (int)id;
-        return id;
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO prestamos
+                    (libro_id, usuario_id, fecha_prestamo, fecha_limite, fecha_devolucion, estado)
+                VALUES
+                    ($libroId, $usuarioId, $fechaPrestamo, $fechaLimite, $fechaDevolucion, $estado)
+                RETURNING id;
+                """;
+            command.Parameters.AddWithValue("$libroId", prestamo.Libro.Id);
+            command.Parameters.AddWithValue("$usuarioId", prestamo.Usuario.Id);
+            command.Parameters.AddWithValue("$fechaPrestamo", prestamo.FechaPrestamo.ToString(FormatoFecha, CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$fechaLimite", prestamo.FechaLimite.ToString(FormatoFecha, CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$fechaDevolucion", (object?)prestamo.FechaDevolucion?.ToString(FormatoFecha, CultureInfo.InvariantCulture) ?? DBNull.Value);
+            command.Parameters.AddWithValue("$estado", prestamo.Estado.ToString());
+
+            var id = (long)command.ExecuteScalar()!;
+
+            using var update = connection.CreateCommand();
+            update.Transaction = transaction;
+            update.CommandText = """
+                UPDATE libros
+                SET disponible = 0
+                WHERE id = $libroId
+                  AND disponible = 1;
+                """;
+            update.Parameters.AddWithValue("$libroId", prestamo.Libro.Id);
+
+            if (update.ExecuteNonQuery() == 0)
+            {
+                throw new InvalidOperationException("El libro no está disponible.");
+            }
+
+            transaction.Commit();
+            prestamo.Id = (int)id;
+            return id;
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
     }
 
     public IReadOnlyList<Prestamo> ObtenerTodos()
@@ -107,18 +135,51 @@ public class PrestamoRepository : IPrestamoRepository
     public bool Devolver(long id, DateTime fechaDevolucion)
     {
         using var connection = _database.GetConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            UPDATE prestamos
-            SET estado = 'Devuelto',
-                fecha_devolucion = $fechaDevolucion
-            WHERE id = $id
-              AND fecha_devolucion IS NULL;
-            """;
-        command.Parameters.AddWithValue("$fechaDevolucion", fechaDevolucion.ToString(FormatoFecha, CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$id", id);
+        using var transaction = connection.BeginTransaction();
 
-        return command.ExecuteNonQuery() > 0;
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                UPDATE prestamos
+                SET estado = 'Devuelto',
+                    fecha_devolucion = $fechaDevolucion
+                WHERE id = $id
+                  AND fecha_devolucion IS NULL
+                RETURNING libro_id;
+                """;
+            command.Parameters.AddWithValue("$fechaDevolucion", fechaDevolucion.ToString(FormatoFecha, CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$id", id);
+
+            var libroIdObj = command.ExecuteScalar();
+
+            if (libroIdObj is null)
+            {
+                transaction.Rollback();
+                return false;
+            }
+
+            var libroId = (long)libroIdObj;
+
+            using var update = connection.CreateCommand();
+            update.Transaction = transaction;
+            update.CommandText = "UPDATE libros SET disponible = 1 WHERE id = $libroId;";
+            update.Parameters.AddWithValue("$libroId", libroId);
+
+            if (update.ExecuteNonQuery() == 0)
+            {
+                throw new InvalidOperationException("El libro asociado al préstamo no existe.");
+            }
+
+            transaction.Commit();
+            return true;
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
     }
 
     public int MarcarVencidos()
