@@ -75,7 +75,9 @@ public class Database
             ) STRICT;
             """,
             "CREATE INDEX IF NOT EXISTS idx_prestamos_libro ON prestamos(libro_id);",
-            "CREATE INDEX IF NOT EXISTS idx_prestamos_usuario ON prestamos(usuario_id);"
+            "CREATE INDEX IF NOT EXISTS idx_prestamos_usuario ON prestamos(usuario_id);",
+            "PRAGMA foreign_keys = ON;",
+            "PRAGMA user_version = 1;"
         };
 
         foreach (var sentencia in sentencias)
