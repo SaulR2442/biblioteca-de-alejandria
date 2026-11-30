@@ -40,35 +40,50 @@ void ShowMainMenu()
             Console.WriteLine("Opcion no valida, vuelva y elija otra ->");
         }
 
-        switch (opcionElegidaMenu)
+        try
         {
-            case 1:
-                ShowBooksMenu() ;
-                break;
+            switch (opcionElegidaMenu)
+            {
+                case 1:
+                    ShowBooksMenu();
+                    break;
 
-            case 2:
-                ShowUsersMenu() ;
-                break;
+                case 2:
+                    ShowUsersMenu();
+                    break;
 
-            case 3:
-                ShowLoansMenu() ;
-                break;
+                case 3:
+                    ShowLoansMenu();
+                    break;
 
-            case 4:
-                ShowSearchReportsMenu();
-                break;
+                case 4:
+                    ShowSearchReportsMenu();
+                    break;
 
-            case 5:
-                ShowPersistenceMenu();
-                break;
+                case 5:
+                    ShowPersistenceMenu();
+                    break;
 
-            case 6:
-                ConfirmExitAndSave();
-                break;
+                case 6:
+                    ConfirmExitAndSave();
+                    break;
 
-            default:
-                Console.WriteLine("Numero ingresado incorrecto, es del uno al 6");
-                break;
+                default:
+                    Console.WriteLine("Numero ingresado incorrecto, es del uno al 6");
+                    break;
+            }
+        }
+        catch (BibliotecaException ex)
+        {
+            Console.WriteLine($"\nError: {ex.Message}");
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException ex)
+        {
+            Console.WriteLine($"\nError de base de datos: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"\nError inesperado: {ex.Message}");
         }
     }
     while (opcionElegidaMenu != 6);
@@ -182,8 +197,9 @@ void RegisterBook()
 
     Libro nuevoLibro = new Libro(isbnLibro, nombreAutorLibro, nombreLibro, categoriaLibro, añoLibro);
 
-    if (libroService.AgregarLibro(nuevoLibro))
+    try
     {
+        libroService.AgregarLibro(nuevoLibro);
         Console.WriteLine($@"
     ====================================
     === Libro guardado correctamente ===
@@ -196,9 +212,17 @@ void RegisterBook()
     ====================================
     ");
     }
-    else
+    catch (DatosDuplicadosException ex)
     {
-        Console.WriteLine("Error: No se pudo agregar el libro (¿ISBN duplicado?)");
+        Console.WriteLine($"Error: {ex.Message}");
+    }
+    catch (DatosInvalidosException ex)
+    {
+        Console.WriteLine($"Error: {ex.Message}");
+    }
+    catch (BibliotecaException ex)
+    {
+        Console.WriteLine($"Error: {ex.Message}");
     }
 }
 
@@ -541,8 +565,9 @@ void RegisterUser()
     string telefonoUsuario = Console.ReadLine() ?? "";
 
     var usuario = new Usuario(documentoUsuario, nombreUsuario, apellidoUsuario, edadUsuario, telefonoUsuario);
-    if (usuarioService.AgregarUsuario(usuario))
+    try
     {
+        usuarioService.AgregarUsuario(usuario);
         Console.WriteLine($@"
     ========================================
     === Usuario registrado correctamente ===
@@ -551,9 +576,17 @@ void RegisterUser()
     Documento -> {documentoUsuario}.
     ====================================");
     }
-    else
+    catch (DatosDuplicadosException ex)
     {
-        Console.WriteLine("Error: No se pudo registrar (¿documento duplicado?)");
+        Console.WriteLine($"Error: {ex.Message}");
+    }
+    catch (DatosInvalidosException ex)
+    {
+        Console.WriteLine($"Error: {ex.Message}");
+    }
+    catch (BibliotecaException ex)
+    {
+        Console.WriteLine($"Error: {ex.Message}");
     }
 }
 
@@ -815,18 +848,24 @@ void CreateLoan()
 
     var usuario = usuarioService.BuscarPorDocumento(doc);
     var libro = libroService.BuscarPorIsbn(isbn);
-    string? error = prestamoService.ValidarPrestamo(libro, usuario);
-    if (error != null)
-    {
-        Console.WriteLine($"No se pudo crear el préstamo: {error}");
-        return;
-    }
 
-    var prestamo = prestamoService.RegistrarPrestamo(libro!, usuario!);
-    if (prestamo != null)
+    try
+    {
+        var prestamo = prestamoService.RegistrarPrestamo(libro!, usuario!);
         Console.WriteLine($"Préstamo creado correctamente. ID: {prestamo.Id}");
-    else
-        Console.WriteLine("No se pudo crear el préstamo.");
+    }
+    catch (OperacionNoPermitidaException ex)
+    {
+        Console.WriteLine($"No se pudo crear el préstamo: {ex.Message}");
+    }
+    catch (LibroNoDisponibleException ex)
+    {
+        Console.WriteLine($"No se pudo crear el préstamo: {ex.Message}");
+    }
+    catch (BibliotecaException ex)
+    {
+        Console.WriteLine($"Error: {ex.Message}");
+    }
 }
 
 void ListLoansMenu()

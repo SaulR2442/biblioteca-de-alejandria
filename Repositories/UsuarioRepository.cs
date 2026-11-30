@@ -25,9 +25,20 @@ public class UsuarioRepository : IUsuarioRepository
         command.Parameters.AddWithValue("$telefono", usuario.Telefono);
         command.Parameters.AddWithValue("$activo", usuario.Activo ? 1 : 0);
 
-        var id = (long)command.ExecuteScalar()!;
-        usuario.Id = (int)id;
-        return id;
+        try
+        {
+            var id = (long)command.ExecuteScalar()!;
+            usuario.Id = (int)id;
+            return id;
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19 || ex.SqliteExtendedErrorCode == 2067)
+        {
+            throw new DatosDuplicadosException("Ya existe un usuario con ese documento.");
+        }
+        catch (SqliteException ex) when (ex.SqliteExtendedErrorCode == 275)
+        {
+            throw new DatosInvalidosException("Los datos del usuario no son válidos.");
+        }
     }
 
     public IReadOnlyList<Usuario> ObtenerTodos()

@@ -25,9 +25,20 @@ public class LibroRepository : ILibroRepository
         command.Parameters.AddWithValue("$anio", libro.Anio);
         command.Parameters.AddWithValue("$disponible", libro.Disponible ? 1 : 0);
 
-        var id = (long)command.ExecuteScalar()!;
-        libro.Id = (int)id;
-        return id;
+        try
+        {
+            var id = (long)command.ExecuteScalar()!;
+            libro.Id = (int)id;
+            return id;
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19 || ex.SqliteExtendedErrorCode == 2067)
+        {
+            throw new DatosDuplicadosException("Ya existe un libro con ese ISBN.");
+        }
+        catch (SqliteException ex) when (ex.SqliteExtendedErrorCode == 275)
+        {
+            throw new DatosInvalidosException("Los datos del libro no son válidos.");
+        }
     }
 
     public IReadOnlyList<Libro> ObtenerTodos()
