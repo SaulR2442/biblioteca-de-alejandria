@@ -49,12 +49,26 @@ public class PrestamoRepository : IPrestamoRepository
 
             if (update.ExecuteNonQuery() == 0)
             {
-                throw new InvalidOperationException("El libro no está disponible.");
+                throw new LibroNoDisponibleException("El libro no está disponible para préstamo.");
             }
 
             transaction.Commit();
             prestamo.Id = (int)id;
             return id;
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19 || ex.SqliteExtendedErrorCode == 787)
+        {
+            transaction.Rollback();
+            throw new OperacionNoPermitidaException("No se puede crear el préstamo: violación de integridad referencial.");
+        }
+        catch (SqliteException ex) when (ex.SqliteExtendedErrorCode == 275)
+        {
+            transaction.Rollback();
+            throw new DatosInvalidosException("Los datos del préstamo no son válidos.");
+        }
+        catch (LibroNoDisponibleException)
+        {
+            throw;
         }
         catch
         {

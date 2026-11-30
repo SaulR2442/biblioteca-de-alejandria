@@ -10,7 +10,8 @@ public class LibroService
     // Operaciones básicas
     public bool AgregarLibro(Libro libro)
     {
-        if (_repositorio.ObtenerPorIsbn(libro.Isbn) != null) return false; // ISBN repetido
+        if (_repositorio.ObtenerPorIsbn(libro.Isbn) != null)
+            throw new DatosDuplicadosException("Ya existe un libro con ese ISBN.");
         _repositorio.Crear(libro);
         return true;
     }

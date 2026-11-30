@@ -20,9 +20,10 @@ public class PrestamoService
         return null;
     }
 
-    public Prestamo? RegistrarPrestamo(Libro libro, Usuario usuario, int dias = 7, DateTime? fechaPrestamo = null)
+    public Prestamo RegistrarPrestamo(Libro libro, Usuario usuario, int dias = 7, DateTime? fechaPrestamo = null)
     {
-        if (ValidarPrestamo(libro, usuario) != null) return null;
+        var error = ValidarPrestamo(libro, usuario);
+        if (error != null) throw new OperacionNoPermitidaException(error);
 
         var prestamo = new Prestamo(0, libro, usuario, fechaPrestamo ?? DateTime.Now, dias);
         _repositorio.Crear(prestamo);

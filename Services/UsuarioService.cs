@@ -10,7 +10,8 @@ public class UsuarioService
     // Operaciones básicas
     public bool AgregarUsuario(Usuario usuario)
     {
-        if (_repositorio.ObtenerPorDocumento(usuario.Documento) != null) return false; // documento repetido
+        if (_repositorio.ObtenerPorDocumento(usuario.Documento) != null)
+            throw new DatosDuplicadosException("Ya existe un usuario con ese documento.");
         _repositorio.Crear(usuario);
         return true;
     }
